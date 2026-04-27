@@ -1,20 +1,13 @@
 import { NextRequest } from 'next/server';
-import dbConnect from '@/lib/database/mongodb';
-import User from '@/lib/models/User';
-import AuditLog from '@/lib/models/AuditLog';
+import bcrypt from 'bcryptjs';
+import prisma from '@/lib/database/prisma';
 import { getAuthenticatedUser, createErrorResponse, createSuccessResponse } from '@/lib/auth/index';
 import emailService from '@/lib/services/email/index';
 
-// GET /api/users - Get all users (Admin and Inspection access)
 export async function GET(request: NextRequest) {
   try {
-    await dbConnect();
-
     const authUser = await getAuthenticatedUser(request);
-    if (!authUser) {
-      return createErrorResponse('Authentication required', 401);
-    }
-
+    if (!authUser) return createErrorResponse('Authentication required', 401);
     if (authUser.role !== 'Admin' && authUser.role !== 'Inspection') {
       return createErrorResponse('Admin or Inspection access required', 403);
     }
@@ -24,46 +17,30 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '50');
     const skip = (page - 1) * limit;
 
-    const query: any = {};
-    
-    // Optional filters
+    const where: any = {};
     const roleFilter = searchParams.get('role');
     if (roleFilter && ['Admin', 'User', 'Inspection', 'Developer'].includes(roleFilter)) {
-      query.role = roleFilter;
+      where.role = roleFilter;
     }
-
     const isActiveFilter = searchParams.get('isActive');
-    if (isActiveFilter !== null) {
-      query.isActive = isActiveFilter === 'true';
+    if (isActiveFilter !== null && isActiveFilter !== '') {
+      where.isActive = isActiveFilter === 'true';
     }
 
-    const users = await User.find(query)
-      .select('-password') // Exclude password from results
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
-    const totalCount = await User.countDocuments(query);
-
-    const formattedUsers = users.map(user => ({
-      id: user.userId,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    }));
+    const [users, totalCount] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: { userId: true, name: true, email: true, role: true, isActive: true, createdAt: true, updatedAt: true },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+      prisma.user.count({ where }),
+    ]);
 
     return createSuccessResponse('Users retrieved successfully', {
-      users: formattedUsers,
-      pagination: {
-        page,
-        limit,
-        totalCount,
-        totalPages: Math.ceil(totalCount / limit),
-      },
+      users: users.map(u => ({ id: u.userId, name: u.name, email: u.email, role: u.role, isActive: u.isActive, createdAt: u.createdAt, updatedAt: u.updatedAt })),
+      pagination: { page, limit, totalCount, totalPages: Math.ceil(totalCount / limit) },
     });
   } catch (error) {
     console.error('Get users error:', error);
@@ -71,124 +48,50 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/users - Create new user (Admin only)
 export async function POST(request: NextRequest) {
   try {
-    await dbConnect();
-
     const authUser = await getAuthenticatedUser(request);
-    if (!authUser) {
-      return createErrorResponse('Authentication required', 401);
-    }
-
-    if (authUser.role !== 'Admin') {
-      return createErrorResponse('Admin access required', 403);
-    }
+    if (!authUser) return createErrorResponse('Authentication required', 401);
+    if (authUser.role !== 'Admin') return createErrorResponse('Admin access required', 403);
 
     const { name, email, password, role = 'User' } = await request.json();
 
-    // Validation
-    if (!name || !email || !password) {
-      return createErrorResponse('Name, email, and password are required', 400);
-    }
+    if (!name || !email || !password) return createErrorResponse('Name, email, and password are required', 400);
+    if (password.length < 6) return createErrorResponse('Password must be at least 6 characters long', 400);
+    if (!['Admin', 'User', 'Inspection', 'Developer'].includes(role)) return createErrorResponse('Invalid role specified', 400);
 
-    if (password.length < 6) {
-      return createErrorResponse('Password must be at least 6 characters long', 400);
-    }
+    const existingUser = await prisma.user.findFirst({
+      where: { OR: [{ email: email.toLowerCase() }, { name: { equals: name.trim(), mode: 'insensitive' } }] },
+    });
+    if (existingUser) return createErrorResponse('User with this email or name already exists', 409);
 
-    if (!['Admin', 'User', 'Inspection', 'Developer'].includes(role)) {
-      return createErrorResponse('Invalid role specified', 400);
-    }
-
-    // Check if user already exists
-    const existingUser = await User.findOne({
-      $or: [{ email: email.toLowerCase() }, { name: { $regex: new RegExp(`^${name}$`, 'i') } }],
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const user = await prisma.user.create({
+      data: { name: name.trim(), email: email.toLowerCase().trim(), password: hashedPassword, role: role as any, isActive: true },
     });
 
-    if (existingUser) {
-      return createErrorResponse('User with this email or name already exists', 409);
-    }
-
-    // Create new user
-    const user = new User({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      password,
-      role,
-      isActive: true,
-    });
-
-    await user.save();
-
-    // Send welcome email with credentials (async, don't wait for it)
     if (emailService.isEmailConfigured()) {
       try {
-        console.log(`📧 Sending welcome email to ${user.email} (${user.role}) - Created by Admin`);
-        const welcomeEmail = emailService.generateWelcomeEmail(
-          user.name, 
-          user.email, 
-          password, // Send the original plain password
-          user.role as 'Admin' | 'User' | 'Inspection' | 'Developer'
-        );
-        
-        const emailSent = await emailService.sendEmail({
-          to: user.email,
-          subject: welcomeEmail.subject,
-          html: welcomeEmail.html,
-          text: welcomeEmail.text
-        });
-        
-        if (emailSent) {
-          console.log(`✅ Welcome email sent successfully to ${user.email}`);
-        } else {
-          console.log(`⚠️ Failed to send welcome email to ${user.email}`);
-        }
-      } catch (emailError) {
-        console.error(`❌ Error sending welcome email to ${user.email}:`, emailError);
-        // Don't fail the user creation if email fails
-      }
-    } else {
-      console.log('📧 Email service not configured, skipping welcome email');
+        const welcomeEmail = emailService.generateWelcomeEmail(user.name, user.email, password, user.role as any);
+        await emailService.sendEmail({ to: user.email, subject: welcomeEmail.subject, html: welcomeEmail.html, text: welcomeEmail.text });
+      } catch (e) { console.error('Welcome email error:', e); }
     }
 
-    // Create audit log
-    await AuditLog.createLog({
-      action: 'CREATE',
-      entityType: 'User',
-      entityId: user.userId,
-      performedBy: authUser.userId,
-      performedByName: authUser.name,
-      performedByRole: authUser.role,
-      newValues: {
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
+    await prisma.auditLog.create({
+      data: {
+        action: 'CREATE', entityType: 'User', entityId: user.userId,
+        performedBy: authUser.userId, performedByName: authUser.name, performedByRole: authUser.role,
+        details: { newValues: { name: user.name, email: user.email, role: user.role, isActive: user.isActive }, additionalInfo: 'User created via admin panel' },
+        ipAddress: request.headers.get('x-forwarded-for') || 'unknown',
+        userAgent: request.headers.get('user-agent') || 'unknown',
       },
-      additionalInfo: 'User created via admin panel',
-      ipAddress: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
-      userAgent: request.headers.get('user-agent') || 'unknown',
     });
 
     return createSuccessResponse('User created successfully', {
-      user: {
-        id: user.userId,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
+      user: { id: user.userId, name: user.name, email: user.email, role: user.role, isActive: user.isActive, createdAt: user.createdAt, updatedAt: user.updatedAt },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Create user error:', error);
-    
-    if (error.name === 'ValidationError') {
-      const messages = Object.values(error.errors).map((err: any) => err.message);
-      return createErrorResponse(messages.join('. '), 400);
-    }
-
     return createErrorResponse('Internal server error', 500);
   }
 }

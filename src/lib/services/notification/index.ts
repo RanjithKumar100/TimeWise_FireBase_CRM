@@ -1,375 +1,162 @@
-import dbConnect from '../../database/mongodb';
-import User from '../../models/User';
-import WorkLog from '../../models/WorkLog';
-import NotificationLog from '../../models/NotificationLog';
-import Leave from '../../models/Leave';
+import prisma from '../../database/prisma';
 import { emailService } from '../email';
 import fs from 'fs';
 import path from 'path';
 
-// Helper to check mail system status
 const isMailSystemEnabled = (): boolean => {
   try {
-    const configFilePath = path.join(process.cwd(), 'config/system-config.json');
-    if (fs.existsSync(configFilePath)) {
-      const data = fs.readFileSync(configFilePath, 'utf8');
-      const config = JSON.parse(data);
-      return config.mailSystemEnabled ?? true;
-    }
-  } catch (error) {
-    console.error('Error reading mail system config:', error);
-  }
+    const p = path.join(process.cwd(), 'config/system-config.json');
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8')).mailSystemEnabled ?? true;
+  } catch {}
   return true;
 };
 
-// Helper function to read system config
 const readSystemConfig = () => {
   try {
-    const configFilePath = path.join(process.cwd(), 'config/system-config.json');
-    if (fs.existsSync(configFilePath)) {
-      const data = fs.readFileSync(configFilePath, 'utf8');
-      return JSON.parse(data);
-    }
-  } catch (error) {
-    console.error('Error reading system config in notification service:', error);
-  }
-
-  // Return default config if file doesn't exist or error occurs
-  return {
-    editTimeLimit: 3, // Default 3 days
-  };
+    const p = path.join(process.cwd(), 'config/system-config.json');
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {}
+  return { editTimeLimit: 3 };
 };
 
 interface MissingEntryInfo {
-  userId: string;
-  userName: string;
-  userEmail: string;
-  missingDates: Date[];
-  daysRemaining: number;
+  userId: string; userName: string; userEmail: string; missingDates: Date[]; daysRemaining: number;
 }
-
-interface NotificationResult {
-  userId: string;
-  userName: string;
-  userEmail: string;
-  success: boolean;
-  error?: string;
-  missingDates: Date[];
-  daysRemaining: number;
-  skipped?: boolean;
-  skipReason?: string;
+interface NotificationResult extends MissingEntryInfo {
+  success: boolean; error?: string; skipped?: boolean; skipReason?: string;
 }
 
 class NotificationService {
-  
-  /**
-   * Get all business days between two dates (excluding weekends and leave dates)
-   */
+
   private async getBusinessDays(startDate: Date, endDate: Date): Promise<Date[]> {
-    const businessDays: Date[] = [];
-    const current = new Date(startDate);
-    
-    // Get all leave dates in the range
-    const leaveDates = await Leave.getLeaveDatesInRange(startDate, endDate);
-    const leaveDateStrings = new Set(
-      leaveDates.map(date => date.toISOString().split('T')[0])
-    );
-    
-    while (current <= endDate) {
-      const dayOfWeek = current.getDay();
-      const dateString = current.toISOString().split('T')[0];
-      
-      // 0 = Sunday, 6 = Saturday, so exclude weekends and leave dates
-      if (dayOfWeek !== 0 && dayOfWeek !== 6 && !leaveDateStrings.has(dateString)) {
-        businessDays.push(new Date(current));
-      }
-      current.setDate(current.getDate() + 1);
+    const days: Date[] = [];
+    const cur = new Date(startDate);
+    const leaves = await prisma.leave.findMany({ where: { date: { gte: startDate, lte: endDate } } });
+    const leaveSet = new Set(leaves.map(l => l.date.toISOString().split('T')[0]));
+    while (cur <= endDate) {
+      const dow = cur.getDay();
+      const ds = cur.toISOString().split('T')[0];
+      if (dow !== 0 && dow !== 6 && !leaveSet.has(ds)) days.push(new Date(cur));
+      cur.setDate(cur.getDate() + 1);
     }
-    
-    return businessDays;
+    return days;
   }
 
-  /**
-   * Calculate days remaining for a given date based on the system edit time limit
-   */
-  private calculateDaysRemaining(workDate: Date): number {
-    const systemConfig = readSystemConfig();
-    const editTimeLimit = systemConfig.editTimeLimit || 3; // Default to 3 days
-    const now = new Date();
-    const daysDifference = Math.floor((now.getTime() - workDate.getTime()) / (1000 * 60 * 60 * 24));
-    return Math.max(0, editTimeLimit - daysDifference);
+  private calcDaysRemaining(d: Date): number {
+    const cfg = readSystemConfig();
+    const diff = Math.floor((Date.now() - d.getTime()) / 86400000);
+    return Math.max(0, (cfg.editTimeLimit || 3) - diff);
   }
 
-  /**
-   * Check for users with missing timesheet entries
-   * Prioritizes recent missing entries, especially yesterday's entry
-   */
   async checkForMissingEntries(): Promise<MissingEntryInfo[]> {
-    await dbConnect();
+    const cfg = readSystemConfig();
+    const editTimeLimit = cfg.editTimeLimit || 3;
+    const today = new Date();
+    const limitDaysAgo = new Date(); limitDaysAgo.setDate(today.getDate() - editTimeLimit);
+    const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
 
-    try {
-      // Get all active users (excluding admins as they don't need to fill timesheets)
-      const users = await User.find({ 
-        isActive: true,
-        role: 'User' // Only check regular users, admins are optional
-      }).lean();
+    const users = await prisma.user.findMany({ where: { isActive: true, role: 'User' } });
+    const result: MissingEntryInfo[] = [];
 
-      const missingEntriesInfo: MissingEntryInfo[] = [];
+    for (const user of users) {
+      const businessDays = await this.getBusinessDays(limitDaysAgo, today);
+      const logs = await prisma.workLog.findMany({
+        where: { userId: user.userId, date: { gte: limitDaysAgo, lte: today } },
+      });
+      const loggedDates = new Set(logs.map(l => l.date.toISOString().split('T')[0]));
 
-      // Define the date range for checking (based on system edit time limit)
-      const systemConfig = readSystemConfig();
-      const editTimeLimit = systemConfig.editTimeLimit || 3; // Default to 3 days
-      const today = new Date();
-      const limitDaysAgo = new Date();
-      limitDaysAgo.setDate(today.getDate() - editTimeLimit);
-      
-      // Special focus on yesterday for immediate notification
-      const yesterday = new Date();
-      yesterday.setDate(today.getDate() - 1);
+      const missing: Date[] = [];
+      const yStr = yesterday.toISOString().split('T')[0];
 
-      for (const user of users) {
-        // Get business days in the configured time limit (excluding leave dates)
-        const businessDays = await this.getBusinessDays(limitDaysAgo, today);
-        
-        // Get existing work logs for this user in the date range
-        const existingLogs = await WorkLog.find({
-          userId: user.userId,
-          date: {
-            $gte: limitDaysAgo, 
-            $lte: today 
-          }
-        }).lean();
-
-        // Create a set of dates that have entries
-        const loggedDates = new Set(
-          existingLogs.map(log => log.date.toISOString().split('T')[0])
-        );
-
-        // Find missing business days, prioritizing yesterday
-        const missingDates: Date[] = [];
-        const yesterdayString = yesterday.toISOString().split('T')[0];
-        const isYesterdayBusinessDay = yesterday.getDay() !== 0 && yesterday.getDay() !== 6;
-        const isYesterdayLeave = await Leave.isLeaveDay(yesterday);
-        
-        // First check if yesterday is missing (priority check)
-        if (isYesterdayBusinessDay && !isYesterdayLeave && !loggedDates.has(yesterdayString)) {
-          const daysRemaining = this.calculateDaysRemaining(yesterday);
-          if (daysRemaining > 0) {
-            missingDates.push(yesterday);
-          }
-        }
-        
-        // Then check other business days in the window
-        for (const businessDay of businessDays) {
-          const dateString = businessDay.toISOString().split('T')[0];
-          // Skip yesterday as we already checked it
-          if (dateString === yesterdayString) continue;
-          
-          if (!loggedDates.has(dateString)) {
-            // Only include dates that still have time remaining (not expired)
-            const daysRemaining = this.calculateDaysRemaining(businessDay);
-            if (daysRemaining > 0) {
-              missingDates.push(businessDay);
-            }
-          }
-        }
-
-        // If user has missing entries, add to the list
-        if (missingDates.length > 0) {
-          // Calculate minimum days remaining (most urgent date)
-          const daysRemainingList = missingDates.map(date => this.calculateDaysRemaining(date));
-          const minDaysRemaining = Math.min(...daysRemainingList);
-
-          missingEntriesInfo.push({
-            userId: user.userId,
-            userName: user.name,
-            userEmail: user.email,
-            missingDates: missingDates.sort((a, b) => a.getTime() - b.getTime()), // Sort by date
-            daysRemaining: minDaysRemaining
-          });
-        }
+      // Check yesterday first
+      const isYesterdayLeave = !!(await prisma.leave.findFirst({
+        where: { date: { gte: new Date(yStr + 'T00:00:00Z'), lte: new Date(yStr + 'T23:59:59Z') } },
+      }));
+      if (yesterday.getDay() !== 0 && yesterday.getDay() !== 6 && !isYesterdayLeave && !loggedDates.has(yStr)) {
+        if (this.calcDaysRemaining(yesterday) > 0) missing.push(yesterday);
       }
 
-      return missingEntriesInfo;
-    } catch (error) {
-      console.error('Error checking for missing entries:', error);
-      return [];
+      for (const bd of businessDays) {
+        const ds = bd.toISOString().split('T')[0];
+        if (ds === yStr) continue;
+        if (!loggedDates.has(ds) && this.calcDaysRemaining(bd) > 0) missing.push(bd);
+      }
+
+      if (missing.length > 0) {
+        result.push({
+          userId: user.userId, userName: user.name, userEmail: user.email,
+          missingDates: missing.sort((a, b) => a.getTime() - b.getTime()),
+          daysRemaining: Math.min(...missing.map(d => this.calcDaysRemaining(d))),
+        });
+      }
     }
+    return result;
   }
 
-  /**
-   * Send notifications to users with missing entries
-   */
-  async sendMissingEntryNotifications(
-    missingEntriesInfo?: MissingEntryInfo[],
-    forceResend: boolean = false
-  ): Promise<NotificationResult[]> {
-    await dbConnect();
+  async sendMissingEntryNotifications(missingEntriesInfo?: MissingEntryInfo[], forceResend = false): Promise<NotificationResult[]> {
+    if (!isMailSystemEnabled()) return [];
+    if (!missingEntriesInfo) missingEntriesInfo = await this.checkForMissingEntries();
 
-    try {
-      // Check if mail system is enabled
-      if (!isMailSystemEnabled()) {
-        console.warn('📧 Mail system is disabled. Skipping notification sending.');
-        return [];
-      }
-
-      // If not provided, check for missing entries
-      if (!missingEntriesInfo) {
-        missingEntriesInfo = await this.checkForMissingEntries();
-      }
-
-      const results: NotificationResult[] = [];
-
-      for (const userInfo of missingEntriesInfo) {
-        try {
-          // Check if notification was already sent today (unless force resend)
-          if (!forceResend) {
-            const alreadySent = await NotificationLog.wasNotificationSentToday(
-              userInfo.userId,
-              'missing_timesheet',
-              userInfo.missingDates
-            );
-
-            if (alreadySent) {
-              results.push({
-                ...userInfo,
-                success: true,
-                skipped: true,
-                skipReason: 'Notification already sent today for the same missing dates'
-              });
-              continue;
-            }
+    const results: NotificationResult[] = [];
+    for (const info of missingEntriesInfo) {
+      try {
+        if (!forceResend) {
+          const today = new Date(); today.setHours(0, 0, 0, 0);
+          const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
+          const existing = await prisma.notificationLog.findFirst({
+            where: { userId: info.userId, notificationType: 'missing_timesheet', sentAt: { gte: today, lte: todayEnd } },
+          });
+          if (existing) {
+            results.push({ ...info, success: true, skipped: true, skipReason: 'Already sent today' });
+            continue;
           }
-
-          // Generate email content
-          const emailContent = emailService.generateMissingTimesheetEmail(
-            userInfo.userName,
-            userInfo.missingDates,
-            userInfo.daysRemaining
-          );
-
-          // Send email
-          const emailSent = await emailService.sendEmail({
-            to: userInfo.userEmail,
-            subject: emailContent.subject,
-            html: emailContent.html,
-            text: emailContent.text
-          });
-
-          // Log the notification attempt
-          await NotificationLog.createNotification({
-            userId: userInfo.userId,
-            userEmail: userInfo.userEmail,
-            userName: userInfo.userName,
-            notificationType: 'missing_timesheet',
-            missingDates: userInfo.missingDates,
-            daysRemaining: userInfo.daysRemaining,
-            emailSent,
-            emailError: emailSent ? undefined : 'Email sending failed'
-          });
-
-          results.push({
-            ...userInfo,
-            success: emailSent,
-            error: emailSent ? undefined : 'Failed to send email'
-          });
-
-        } catch (error: any) {
-          console.error(`Error sending notification to ${userInfo.userEmail}:`, error);
-          
-          // Log failed notification
-          try {
-            await NotificationLog.createNotification({
-              userId: userInfo.userId,
-              userEmail: userInfo.userEmail,
-              userName: userInfo.userName,
-              notificationType: 'missing_timesheet',
-              missingDates: userInfo.missingDates,
-              daysRemaining: userInfo.daysRemaining,
-              emailSent: false,
-              emailError: error.message
-            });
-          } catch (logError) {
-            console.error('Error logging failed notification:', logError);
-          }
-
-          results.push({
-            ...userInfo,
-            success: false,
-            error: error.message
-          });
         }
-      }
 
-      return results;
-    } catch (error) {
-      console.error('Error sending missing entry notifications:', error);
-      return [];
+        const emailContent = emailService.generateMissingTimesheetEmail(info.userName, info.missingDates, info.daysRemaining);
+        const emailSent = await emailService.sendEmail({ to: info.userEmail, subject: emailContent.subject, html: emailContent.html, text: emailContent.text });
+
+        await prisma.notificationLog.create({
+          data: {
+            userId: info.userId, userEmail: info.userEmail, userName: info.userName,
+            notificationType: 'missing_timesheet', missingDates: info.missingDates,
+            daysRemaining: info.daysRemaining, sentAt: new Date(),
+            emailSent, emailError: emailSent ? null : 'Email sending failed',
+          },
+        });
+
+        results.push({ ...info, success: emailSent, error: emailSent ? undefined : 'Failed to send email' });
+      } catch (err: any) {
+        await prisma.notificationLog.create({
+          data: {
+            userId: info.userId, userEmail: info.userEmail, userName: info.userName,
+            notificationType: 'missing_timesheet', missingDates: info.missingDates,
+            daysRemaining: info.daysRemaining, sentAt: new Date(), emailSent: false, emailError: err.message,
+          },
+        }).catch(() => {});
+        results.push({ ...info, success: false, error: err.message });
+      }
     }
+    return results;
   }
 
-  /**
-   * Get notification statistics
-   */
-  async getNotificationStats(days: number = 30): Promise<{
-    totalNotifications: number;
-    successfulNotifications: number;
-    failedNotifications: number;
-    notificationsByType: any[];
-    recentNotifications: any[];
-  }> {
-    await dbConnect();
+  async getNotificationStats(days = 30) {
+    const startDate = new Date(); startDate.setDate(startDate.getDate() - days);
 
-    try {
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
+    const [total, successful, byType, recent] = await Promise.all([
+      prisma.notificationLog.count({ where: { createdAt: { gte: startDate } } }),
+      prisma.notificationLog.count({ where: { createdAt: { gte: startDate }, emailSent: true } }),
+      prisma.notificationLog.groupBy({
+        by: ['notificationType'],
+        where: { createdAt: { gte: startDate } },
+        _count: { _all: true },
+      }),
+      prisma.notificationLog.findMany({ where: { createdAt: { gte: startDate } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    ]);
 
-      const totalNotifications = await NotificationLog.countDocuments({
-        createdAt: { $gte: startDate }
-      });
-
-      const successfulNotifications = await NotificationLog.countDocuments({
-        createdAt: { $gte: startDate },
-        emailSent: true
-      });
-
-      const failedNotifications = totalNotifications - successfulNotifications;
-
-      const notificationsByType = await NotificationLog.aggregate([
-        { $match: { createdAt: { $gte: startDate } } },
-        {
-          $group: {
-            _id: '$notificationType',
-            count: { $sum: 1 },
-            successful: { $sum: { $cond: ['$emailSent', 1, 0] } }
-          }
-        }
-      ]);
-
-      const recentNotifications = await NotificationLog.find({
-        createdAt: { $gte: startDate }
-      })
-        .sort({ createdAt: -1 })
-        .limit(50)
-        .lean();
-
-      return {
-        totalNotifications,
-        successfulNotifications,
-        failedNotifications,
-        notificationsByType,
-        recentNotifications
-      };
-    } catch (error) {
-      console.error('Error getting notification stats:', error);
-      return {
-        totalNotifications: 0,
-        successfulNotifications: 0,
-        failedNotifications: 0,
-        notificationsByType: [],
-        recentNotifications: []
-      };
-    }
+    return {
+      totalNotifications: total, successfulNotifications: successful,
+      failedNotifications: total - successful, notificationsByType: byType, recentNotifications: recent,
+    };
   }
 }
 

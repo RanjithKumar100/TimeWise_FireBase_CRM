@@ -1,22 +1,22 @@
-// Function to get the correct API base URL
+// basePath is /timesheet in dev/prod — API routes live at /timesheet/api/...
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
+// Function to get the correct API base URL (origin + basePath)
 function getApiBaseUrl(): string {
-  // On client side, always use the current host
+  // On client side, derive from current page URL so it works on any host/port
   if (typeof window !== 'undefined') {
     const protocol = window.location.protocol;
     const hostname = window.location.hostname;
-    const port = window.location.port || '9002';
-    
-    // Use the same protocol, hostname, and port as the current page
-    return `${protocol}//${hostname}:${port}`;
+    const port     = window.location.port || '9002';
+    return `${protocol}//${hostname}:${port}${BASE_PATH}`;
   }
-  
-  // Server side: check environment variable first
+
+  // Server side: use explicit env var or fallback
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL;
   }
-  
-  // Fallback to localhost for development
-  return 'http://localhost:9002';
+
+  return `http://localhost:9002${BASE_PATH}`;
 }
 
 const API_BASE_URL = getApiBaseUrl();

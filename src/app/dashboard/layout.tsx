@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Clock, LayoutDashboard, Shield, LogOut, User, Settings, Bell, Eye, Activity } from 'lucide-react';
+import { Clock, LayoutDashboard, Shield, LogOut, User, Settings, Bell, Eye, Activity, LayoutGrid } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -41,11 +41,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const { user, logout, loading, isAdmin, isInspection } = useAuth();
 
-  useEffect(() => {
-    if (!loading && !user) {
-      router.replace('/login');
-    }
-  }, [user, loading, router]);
+  // Auth handled by use-auth — no redirect needed
   
   if (loading || !user) {
     return (
@@ -189,6 +185,36 @@ export default function DashboardLayout({
               {/* Hide notifications for Inspection role */}
               {!isInspection() && <NotificationDropdown />}
             </div>
+
+            {/* ── LOF App Switcher ── */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" title="Switch LOF App">
+                  <LayoutGrid className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuLabel className="text-xs tracking-widest text-muted-foreground uppercase py-1">
+                  LOF Apps
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <a href={process.env.NEXT_PUBLIC_FEEDBACK_URL ?? "http://localhost:3000"} className="cursor-pointer">Feedback</a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={process.env.NEXT_PUBLIC_SYNCFLOW_URL ?? "http://localhost:3002/syncflow"} className="cursor-pointer">SyncFlow</a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={process.env.NEXT_PUBLIC_HR_URL ?? "http://localhost:8001"} className="cursor-pointer">HR</a>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <a href={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3001"} className="cursor-pointer font-semibold" style={{color: '#76B900'}}>&#8592; Portal</a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* ── User avatar + logout ── */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">

@@ -1,7 +1,8 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // LOF Internal Platform — served under /timesheet via nginx
+  basePath: process.env.NEXT_PUBLIC_BASE_PATH || '/timesheet',
   reactStrictMode: false, // Disable strict mode to reduce dev warnings
   typescript: {
     ignoreBuildErrors: true,
@@ -52,10 +53,8 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  // Configure development options
-  experimental: {
-    // Future experimental features can be configured here
-  },
+  // Required for Docker standalone build
+  output: 'standalone',
 
   // Fix: Cross-origin warning for dev server (Next.js 15+)
   allowedDevOrigins: ['timewise.cmis.ac.in'],

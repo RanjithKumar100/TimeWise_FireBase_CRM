@@ -1,0 +1,159 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema", "postgresqlExtensions"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["timesheet"]
+}
+
+// ── Users ─────────────────────────────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  userId    String   @unique @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(User)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  worklogs            WorkLog[]
+  leaves              Leave[]
+  notifications       NotificationLog[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@schema("timesheet")
+}
+
+enum Role {
+  Admin
+  User
+  Inspection
+  Developer
+
+  @@schema("timesheet")
+}
+
+// ── WorkLogs ──────────────────────────────────────────────────────────────────
+model WorkLog {
+  id              String   @id @default(cuid())
+  logId           String   @unique @default(cuid())
+  userId          String
+  userName        String
+  userEmail       String
+  userRole        String
+  date            DateTime
+  verticle        String
+  country         String
+  task            String
+  taskDescription String   @default("")
+  hours           Int      @default(0)
+  minutes         Int      @default(0)
+  status          Status   @default(approved)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [userId])
+
+  @@index([userId, date(sort: Desc)])
+  @@index([verticle, date(sort: Desc)])
+  @@schema("timesheet")
+}
+
+enum Status {
+  approved
+  rejected
+
+  @@schema("timesheet")
+}
+
+// ── Leaves (company holidays) ─────────────────────────────────────────────────
+model Leave {
+  id          String   @id @default(cuid())
+  date        DateTime @unique
+  description String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator User @relation(fields: [createdBy], references: [userId])
+
+  @@schema("timesheet")
+}
+
+// ── Notification Logs ─────────────────────────────────────────────────────────
+model NotificationLog {
+  id               String   @id @default(cuid())
+  notificationId   String   @unique @default(cuid())
+  userId           String
+  userEmail        String
+  userName         String
+  notificationType NotifType
+  missingDates     DateTime[]
+  daysRemaining    Int?
+  rejectedEntry    Json?
+  sentAt           DateTime @default(now())
+  emailSent        Boolean  @default(false)
+  emailError       String?
+  isRead           Boolean  @default(false)
+  readAt           DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [userId])
+
+  @@index([userId, sentAt(sort: Desc)])
+  @@schema("timesheet")
+}
+
+enum NotifType {
+  missing_timesheet
+  deadline_reminder
+  urgent_reminder
+  entry_rejected
+
+  @@schema("timesheet")
+}
+
+// ── Audit Logs ────────────────────────────────────────────────────────────────
+model AuditLog {
+  id              String   @id @default(cuid())
+  logId           String   @unique @default(cuid())
+  action          String
+  entityType      String
+  entityId        String
+  performedBy     String
+  performedByName String
+  performedByRole String
+  details         Json?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime @default(now())
+
+  @@index([performedBy, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@schema("timesheet")
+}
+
+// ── Password Reset Tokens ─────────────────────────────────────────────────────
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenId   String    @unique @default(cuid())
+  userId    String
+  userEmail String
+  token     String    @unique
+  expiresAt DateTime
+  used      Boolean   @default(false)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [userId])
+
+  @@index([token, used])
+  @@schema("timesheet")
+}

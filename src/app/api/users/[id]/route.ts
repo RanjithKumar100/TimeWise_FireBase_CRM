@@ -1,61 +1,31 @@
 import { NextRequest } from 'next/server';
-import dbConnect from '@/lib/database/mongodb';
-import User from '@/lib/models/User';
-import WorkLog from '@/lib/models/WorkLog';
-import AuditLog from '@/lib/models/AuditLog';
+import bcrypt from 'bcryptjs';
+import prisma from '@/lib/database/prisma';
 import { getAuthenticatedUser, createErrorResponse, createSuccessResponse } from '@/lib/auth/index';
 
-// GET /api/users/[id] - Get specific user (Admin only)
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await dbConnect();
-
     const authUser = await getAuthenticatedUser(request);
-    if (!authUser) {
-      return createErrorResponse('Authentication required', 401);
-    }
+    if (!authUser) return createErrorResponse('Authentication required', 401);
+    if (authUser.role !== 'Admin') return createErrorResponse('Admin access required', 403);
 
-    if (authUser.role !== 'Admin') {
-      return createErrorResponse('Admin access required', 403);
-    }
+    const user = await prisma.user.findFirst({
+      where: { userId: params.id },
+      select: { userId: true, name: true, email: true, role: true, isActive: true, createdAt: true, updatedAt: true },
+    });
+    if (!user) return createErrorResponse('User not found', 404);
 
-    const user = await User.findOne({ userId: params.id }).select('-password').lean() as any;
-    if (!user) {
-      return createErrorResponse('User not found', 404);
-    }
-
-    // Get user statistics
-    const workLogCount = await WorkLog.countDocuments({ userId: params.id });
-    const totalHours = await WorkLog.aggregate([
-      { $match: { userId: params.id } },
-      {
-        $addFields: {
-          decimalHours: { $add: ['$hours', { $divide: ['$minutes', 60] }] }
-        }
-      },
-      { $group: { _id: null, total: { $sum: '$decimalHours' } } }
+    const [workLogCount, hoursAgg, lastLog] = await Promise.all([
+      prisma.workLog.count({ where: { userId: params.id } }),
+      prisma.workLog.aggregate({ where: { userId: params.id }, _sum: { hours: true, minutes: true } }),
+      prisma.workLog.findFirst({ where: { userId: params.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     ]);
 
-    const userStats = {
-      totalWorkLogs: workLogCount,
-      totalHours: totalHours.length > 0 ? totalHours[0].total : 0,
-      lastActivity: await WorkLog.findOne({ userId: params.id }).sort({ createdAt: -1 }).select('createdAt').lean()
-    };
+    const totalHours = (hoursAgg._sum.hours || 0) + (hoursAgg._sum.minutes || 0) / 60;
 
     return createSuccessResponse('User retrieved successfully', {
-      user: {
-        id: user.userId,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
-      stats: userStats
+      user: { id: user.userId, name: user.name, email: user.email, role: user.role, isActive: user.isActive, createdAt: user.createdAt, updatedAt: user.updatedAt },
+      stats: { totalWorkLogs: workLogCount, totalHours, lastActivity: lastLog },
     });
   } catch (error) {
     console.error('Get user error:', error);
@@ -63,174 +33,87 @@ export async function GET(
   }
 }
 
-// PUT /api/users/[id] - Update user (Admin only)
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await dbConnect();
-
     const authUser = await getAuthenticatedUser(request);
-    if (!authUser) {
-      return createErrorResponse('Authentication required', 401);
-    }
+    if (!authUser) return createErrorResponse('Authentication required', 401);
+    if (authUser.role !== 'Admin') return createErrorResponse('Admin access required', 403);
 
-    if (authUser.role !== 'Admin') {
-      return createErrorResponse('Admin access required', 403);
-    }
-
-    const user = await User.findOne({ userId: params.id });
-    if (!user) {
-      return createErrorResponse('User not found', 404);
-    }
+    const user = await prisma.user.findFirst({ where: { userId: params.id } });
+    if (!user) return createErrorResponse('User not found', 404);
 
     const { name, email, role, isActive, password } = await request.json();
 
-    // Prevent admin from deactivating themselves
     if (user.userId === authUser.userId && isActive === false) {
       return createErrorResponse('You cannot deactivate your own account', 400);
     }
 
-    // Store old values for audit log
-    const oldValues = {
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-    };
+    const oldValues = { name: user.name, email: user.email, role: user.role, isActive: user.isActive };
 
-    // Update fields if provided
-    if (name) user.name = name.trim();
+    const updateData: any = {};
+    if (name) updateData.name = name.trim();
     if (email) {
-      // Check if email is already taken by another user
-      const existingUser = await User.findOne({ 
-        email: email.toLowerCase(), 
-        userId: { $ne: params.id } 
-      });
-      if (existingUser) {
-        return createErrorResponse('Email already exists', 409);
-      }
-      user.email = email.toLowerCase().trim();
+      const existing = await prisma.user.findFirst({ where: { email: email.toLowerCase(), NOT: { userId: params.id } } });
+      if (existing) return createErrorResponse('Email already exists', 409);
+      updateData.email = email.toLowerCase().trim();
     }
-    if (role && ['Admin', 'User', 'Inspection', 'Developer'].includes(role)) {
-      user.role = role;
-    }
-    if (typeof isActive === 'boolean') {
-      user.isActive = isActive;
-    }
-    if (password && password.length >= 6) {
-      user.password = password; // Will be hashed by pre-save middleware
-    }
+    if (role && ['Admin', 'User', 'Inspection', 'Developer'].includes(role)) updateData.role = role;
+    if (typeof isActive === 'boolean') updateData.isActive = isActive;
+    if (password && password.length >= 6) updateData.password = await bcrypt.hash(password, 12);
 
-    await user.save();
+    const updated = await prisma.user.update({ where: { id: user.id }, data: updateData });
 
-    // Create new values for audit log
-    const newValues = {
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-    };
-
-    // Create audit log if values changed
+    const newValues = { name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive };
     const hasChanges = JSON.stringify(oldValues) !== JSON.stringify(newValues) || password;
     if (hasChanges) {
-      const additionalInfo = [];
-      if (password) additionalInfo.push('Password changed');
-      if (oldValues.role !== newValues.role) additionalInfo.push(`Role changed from ${oldValues.role} to ${newValues.role}`);
-      if (oldValues.isActive !== newValues.isActive) additionalInfo.push(`Status changed to ${newValues.isActive ? 'Active' : 'Inactive'}`);
+      const info = [];
+      if (password) info.push('Password changed');
+      if (oldValues.role !== newValues.role) info.push(`Role changed from ${oldValues.role} to ${newValues.role}`);
+      if (oldValues.isActive !== newValues.isActive) info.push(`Status changed to ${newValues.isActive ? 'Active' : 'Inactive'}`);
 
-      await AuditLog.createLog({
-        action: password ? 'PASSWORD_CHANGE' : 'UPDATE',
-        entityType: 'User',
-        entityId: user.userId,
-        performedBy: authUser.userId,
-        performedByName: authUser.name,
-        performedByRole: authUser.role,
-        oldValues,
-        newValues,
-        additionalInfo: additionalInfo.join(', ') || 'User updated via admin panel',
-        ipAddress: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
-        userAgent: request.headers.get('user-agent') || 'unknown',
+      await prisma.auditLog.create({
+        data: {
+          action: password ? 'PASSWORD_CHANGE' : 'UPDATE', entityType: 'User', entityId: updated.userId,
+          performedBy: authUser.userId, performedByName: authUser.name, performedByRole: authUser.role,
+          details: { oldValues, newValues, additionalInfo: info.join(', ') || 'User updated via admin panel' },
+          ipAddress: request.headers.get('x-forwarded-for') || 'unknown',
+          userAgent: request.headers.get('user-agent') || 'unknown',
+        },
       });
     }
 
     return createSuccessResponse('User updated successfully', {
-      user: {
-        id: user.userId,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
+      user: { id: updated.userId, name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive, createdAt: updated.createdAt, updatedAt: updated.updatedAt },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Update user error:', error);
-    
-    if (error.name === 'ValidationError') {
-      const messages = Object.values(error.errors).map((err: any) => err.message);
-      return createErrorResponse(messages.join('. '), 400);
-    }
-
     return createErrorResponse('Internal server error', 500);
   }
 }
 
-// DELETE /api/users/[id] - Delete user (Admin only)
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await dbConnect();
-
     const authUser = await getAuthenticatedUser(request);
-    if (!authUser) {
-      return createErrorResponse('Authentication required', 401);
-    }
+    if (!authUser) return createErrorResponse('Authentication required', 401);
+    if (authUser.role !== 'Admin') return createErrorResponse('Admin access required', 403);
 
-    if (authUser.role !== 'Admin') {
-      return createErrorResponse('Admin access required', 403);
-    }
+    const user = await prisma.user.findFirst({ where: { userId: params.id } });
+    if (!user) return createErrorResponse('User not found', 404);
+    if (user.userId === authUser.userId) return createErrorResponse('You cannot delete your own account', 400);
 
-    const user = await User.findOne({ userId: params.id });
-    if (!user) {
-      return createErrorResponse('User not found', 404);
-    }
+    const workLogCount = await prisma.workLog.count({ where: { userId: params.id } });
+    const deletedUserData = { name: user.name, email: user.email, role: user.role, isActive: user.isActive };
 
-    // Prevent admin from deleting themselves
-    if (user.userId === authUser.userId) {
-      return createErrorResponse('You cannot delete your own account', 400);
-    }
+    await prisma.user.delete({ where: { id: user.id } });
 
-    // Get work log count for audit information (data will be preserved)
-    const workLogCount = await WorkLog.countDocuments({ userId: params.id });
-
-    // Store user data for audit log before deletion
-    const deletedUserData = {
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-    };
-
-    await User.deleteOne({ userId: params.id });
-
-    // Create audit log
-    await AuditLog.createLog({
-      action: 'DELETE',
-      entityType: 'User',
-      entityId: user.userId,
-      performedBy: authUser.userId,
-      performedByName: authUser.name,
-      performedByRole: authUser.role,
-      oldValues: deletedUserData,
-      additionalInfo: `User deleted via admin panel. ${workLogCount > 0 ? `User had ${workLogCount} work log entries which have been preserved.` : 'User had no work log entries.'}`,
-      ipAddress: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
-      userAgent: request.headers.get('user-agent') || 'unknown',
+    await prisma.auditLog.create({
+      data: {
+        action: 'DELETE', entityType: 'User', entityId: user.userId,
+        performedBy: authUser.userId, performedByName: authUser.name, performedByRole: authUser.role,
+        details: { oldValues: deletedUserData, additionalInfo: `User deleted. ${workLogCount > 0 ? `Had ${workLogCount} work logs preserved.` : 'No work logs.'}` },
+        ipAddress: request.headers.get('x-forwarded-for') || 'unknown',
+        userAgent: request.headers.get('user-agent') || 'unknown',
+      },
     });
 
     return createSuccessResponse('User deleted successfully');

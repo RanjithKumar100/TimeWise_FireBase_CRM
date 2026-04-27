@@ -1,4 +1,4 @@
-import type { Employee, TimesheetEntry, PermissionCheck, UserRole } from './types';
+import type { Employee, TimesheetEntry, PermissionCheck, UserRole } from '../types';
 
 /**
  * Calculates the number of days between two dates

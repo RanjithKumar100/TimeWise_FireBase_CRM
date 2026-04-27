@@ -45,8 +45,8 @@ export default function CalendarView({ entries, employees }: CalendarViewProps) 
       if (response.ok) {
         const result = await response.json();
         // Store as Set of date strings to avoid timezone issues
-        const leaveDateStrings = new Set(
-          result.data.leaves.map((leave: any) => formatDateForAPI(new Date(leave.date)))
+        const leaveDateStrings = new Set<string>(
+          result.data.leaves.map((leave: any) => formatDateForAPI(new Date(leave.date)) as string)
         );
         setLeaveDates(leaveDateStrings);
         console.log('📅 Calendar: Fetched leave dates:', Array.from(leaveDateStrings), 'for', format(date, 'MMMM yyyy'));

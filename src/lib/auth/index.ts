@@ -10,7 +10,7 @@ if (!JWT_SECRET) {
 export interface JWTPayload {
   userId: string;
   email: string;
-  role: 'Admin' | 'User' | 'Inspection';
+  role: 'Admin' | 'User' | 'Inspection' | 'Developer';
   name: string;
 }
 

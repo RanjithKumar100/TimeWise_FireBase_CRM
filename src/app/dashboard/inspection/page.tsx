@@ -98,8 +98,8 @@ export default function InspectionDashboard() {
       if (response.ok) {
         const result = await response.json();
         const leaves = result.data.leaves || [];
-        const leaveDateStrings = new Set(
-          leaves.map((leave: any) => formatDateForAPI(new Date(leave.date)))
+        const leaveDateStrings = new Set<string>(
+          leaves.map((leave: any) => formatDateForAPI(new Date(leave.date)) as string)
         );
         setLeaveDates(leaveDateStrings);
         console.log('📅 Fetched leave dates:', Array.from(leaveDateStrings));

@@ -2,7 +2,7 @@ import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as XLSX from 'xlsx';
 import { format } from 'date-fns';
-import type { TimesheetEntry, Employee } from './types';
+import type { TimesheetEntry, Employee } from '../types';
 
 
 export function cn(...inputs: ClassValue[]) {

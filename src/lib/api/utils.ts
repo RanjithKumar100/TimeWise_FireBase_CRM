@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import dbConnect from './mongodb';
+import { NextRequest } from 'next/server';
+import prisma from '../database/prisma';
 
 // Request timeout in milliseconds (60 seconds)
 const REQUEST_TIMEOUT = 60000;
@@ -13,7 +13,7 @@ interface ApiHandlerOptions {
 }
 
 /**
- * Wrapper for API routes with automatic timeout, error handling, and connection management
+ * Wrapper for API routes with automatic timeout and error handling
  */
 export function withTimeout<T>(
   handler: (request: NextRequest, ...args: any[]) => Promise<T>,
@@ -58,7 +58,7 @@ export async function withDbTimeout<T>(
 }
 
 /**
- * Enhanced database connection with retry logic and timeout
+ * Prisma-based connection check with retry logic
  */
 export async function connectWithRetry(maxRetries: number = 3): Promise<void> {
   let lastError: Error | null = null;
@@ -66,7 +66,7 @@ export async function connectWithRetry(maxRetries: number = 3): Promise<void> {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       await Promise.race([
-        dbConnect(),
+        prisma.$queryRaw`SELECT 1`,
         new Promise((_, reject) =>
           setTimeout(() => reject(new Error('Connection timeout')), 10000)
         ),
@@ -77,7 +77,7 @@ export async function connectWithRetry(maxRetries: number = 3): Promise<void> {
       console.error(`🔄 Database connection attempt ${attempt}/${maxRetries} failed:`, error.message);
 
       if (attempt < maxRetries) {
-        const delay = Math.min(1000 * attempt, 3000); // Exponential backoff, max 3 seconds
+        const delay = Math.min(1000 * attempt, 3000);
         console.log(`⏳ Retrying in ${delay}ms...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
@@ -98,7 +98,6 @@ export function safeApiHandler(
     const timeout = options.timeout || REQUEST_TIMEOUT;
 
     try {
-      // Race between handler and timeout
       const result = await Promise.race([
         handler(request, ...args),
         new Promise<never>((_, reject) =>
@@ -115,7 +114,6 @@ export function safeApiHandler(
         stack: error.stack,
       });
 
-      // Handle specific error types
       if (error.message === 'Request timeout') {
         return Response.json(
           {
@@ -127,7 +125,7 @@ export function safeApiHandler(
         );
       }
 
-      if (error.message?.includes('database') || error.message?.includes('MongoDB')) {
+      if (error.message?.includes('database') || error.message?.includes('PostgreSQL') || error.message?.includes('Prisma')) {
         return Response.json(
           {
             success: false,
@@ -149,7 +147,6 @@ export function safeApiHandler(
         );
       }
 
-      // Generic error response
       return Response.json(
         {
           success: false,
@@ -168,7 +165,7 @@ export function safeApiHandler(
  */
 export async function ensureDbConnection(): Promise<boolean> {
   try {
-    await connectWithRetry(2); // Quick retry (2 attempts)
+    await connectWithRetry(2);
     return true;
   } catch (error) {
     console.error('❌ Failed to ensure database connection:', error);
@@ -187,7 +184,7 @@ export async function checkDbHealth(): Promise<{
   const startTime = Date.now();
 
   try {
-    await connectWithRetry(1); // Single attempt
+    await connectWithRetry(1);
     const latency = Date.now() - startTime;
 
     return {

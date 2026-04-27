@@ -1,58 +1,44 @@
 import { NextRequest } from 'next/server';
-import dbConnect from '@/lib/database/mongodb';
-import User from '@/lib/models/User';
-import PasswordResetToken from '@/lib/models/PasswordResetToken';
+import prisma from '@/lib/database/prisma';
 import { createErrorResponse, createSuccessResponse } from '@/lib/auth/index';
 import { emailService } from '@/lib/services/email/index';
+import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
   try {
-    await dbConnect();
-
     const { email } = await request.json();
 
-    if (!email) {
-      return createErrorResponse('Email is required', 400);
-    }
+    if (!email) return createErrorResponse('Email is required', 400);
 
-    // Validate email format
     const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
-    if (!emailRegex.test(email)) {
-      return createErrorResponse('Please enter a valid email address', 400);
-    }
+    if (!emailRegex.test(email)) return createErrorResponse('Please enter a valid email address', 400);
 
-    // Find user by email
-    const user = await User.findOne({
-      email: email.toLowerCase(),
-      isActive: true,
+    const user = await prisma.user.findFirst({
+      where: { email: email.toLowerCase(), isActive: true },
     });
 
-    // Always return success to prevent email enumeration attacks
+    // Always return success to prevent email enumeration
     if (!user) {
-      console.log(`Password reset requested for non-existent email: ${email}`);
       return createSuccessResponse(
         'If an account with that email exists, a password reset link has been sent.',
         { sent: true }
       );
     }
 
-    console.log(`Password reset requested for user: ${user.name} (${user.email})`);
-
     try {
-      // Create reset token
-      const resetToken = await PasswordResetToken.createResetToken(user.userId, user.email);
-      
-      // Generate reset URL
-      const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:9002'}/reset-password?token=${resetToken.token}`;
-      
-      // Generate email content
-      const emailContent = emailService.generatePasswordResetEmail(
-        user.name,
-        resetUrl,
-        resetToken.expiresAt
-      );
+      // Delete existing tokens for this user
+      await prisma.passwordResetToken.deleteMany({ where: { userId: user.userId } });
 
-      // Send email
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await prisma.passwordResetToken.create({
+        data: { userId: user.userId, userEmail: user.email, token, expiresAt },
+      });
+
+      const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:9002'}/reset-password?token=${token}`;
+      const emailContent = emailService.generatePasswordResetEmail(user.name, resetUrl, expiresAt);
+
       const emailSent = await emailService.sendEmail({
         to: user.email,
         subject: emailContent.subject,
@@ -61,25 +47,17 @@ export async function POST(request: NextRequest) {
       });
 
       if (!emailSent) {
-        console.error(`Failed to send password reset email to ${user.email}`);
         return createErrorResponse('Failed to send password reset email. Please try again later.', 500);
       }
 
-      console.log(`Password reset email sent successfully to ${user.email}`);
-
       return createSuccessResponse(
         'If an account with that email exists, a password reset link has been sent.',
-        { 
-          sent: true,
-          expiresIn: '1 hour'
-        }
+        { sent: true, expiresIn: '1 hour' }
       );
-
     } catch (tokenError: any) {
       console.error('Error creating reset token or sending email:', tokenError);
       return createErrorResponse('Failed to process password reset request. Please try again later.', 500);
     }
-
   } catch (error) {
     console.error('Forgot password error:', error);
     return createErrorResponse('Internal server error', 500);

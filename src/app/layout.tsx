@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/hooks/use-auth';
-import '@/lib/utils/startup'; // Initialize services
+import LofTokenCapture from '@/components/lof-token-capture';
+import '@/lib/utils/startup'; // Initialize cron services
 
 export const metadata: Metadata = {
   title: 'TimeWise',
-  description: 'Internal Time sheet for creative media production team',
+  description: 'Internal Timesheet for creative media production team',
 };
 
 export default function RootLayout({
@@ -22,9 +23,11 @@ export default function RootLayout({
         <link
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
           rel="stylesheet"
-        ></link>
+        />
       </head>
       <body className="font-body antialiased h-full">
+        {/* Captures ?lof_token= URL param synchronously before hydration */}
+        <LofTokenCapture />
         <AuthProvider>
           {children}
           <Toaster />
