@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api/fetch';
 import {
   Activity,
   Mail,
@@ -104,7 +105,7 @@ export function LiveMonitoring() {
   const fetchMonitoringData = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/monitoring?range=${timeRange}`, {
+      const response = await apiFetch(`/api/monitoring?range=${timeRange}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`,
         },

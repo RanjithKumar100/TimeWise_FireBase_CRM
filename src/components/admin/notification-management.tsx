@@ -7,8 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Mail, 
+import { apiFetch } from '@/lib/api/fetch';
+import {
+  Mail,
   Send, 
   Clock, 
   Users, 
@@ -70,7 +71,7 @@ export default function NotificationManagement() {
 
   const checkMailSystemStatus = async () => {
     try {
-      const response = await fetch('/api/mail-system', {
+      const response = await apiFetch('/api/mail-system', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -88,7 +89,7 @@ export default function NotificationManagement() {
   const loadInitialData = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/notifications', {
+      const response = await apiFetch('/api/notifications', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -114,7 +115,7 @@ export default function NotificationManagement() {
 
   const loadCronStatus = async () => {
     try {
-      const response = await fetch('/api/notifications/cron', {
+      const response = await apiFetch('/api/notifications/cron', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -132,7 +133,7 @@ export default function NotificationManagement() {
   const checkForMissingEntries = async () => {
     setCheckingMissing(true);
     try {
-      const response = await fetch('/api/notifications?action=check-missing', {
+      const response = await apiFetch('/api/notifications?action=check-missing', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -173,7 +174,7 @@ export default function NotificationManagement() {
 
     setSendingNotifications(true);
     try {
-      const response = await fetch('/api/notifications', {
+      const response = await apiFetch('/api/notifications', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -213,7 +214,7 @@ export default function NotificationManagement() {
   const testEmailConfiguration = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/notifications', {
+      const response = await apiFetch('/api/notifications', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -249,7 +250,7 @@ export default function NotificationManagement() {
   const triggerDailyCheck = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/notifications/cron', {
+      const response = await apiFetch('/api/notifications/cron', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

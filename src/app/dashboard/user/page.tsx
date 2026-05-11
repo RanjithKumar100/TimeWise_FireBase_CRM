@@ -14,6 +14,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 
+import { apiFetch } from '@/lib/api/fetch';
 import TimesheetForm from '@/components/timesheet/timesheet-form';
 import TimesheetTableWithPermissions from '@/components/timesheet/timesheet-table-with-permissions';
 import CalendarView from '@/components/timesheet/calendar-view';
@@ -90,7 +91,7 @@ export default function UserDashboardPage() {
   const fetchWorkLogs = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/worklogs?limit=1000&personalOnly=true', {
+      const response = await apiFetch('/api/worklogs?limit=1000&personalOnly=true', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -188,7 +189,7 @@ export default function UserDashboardPage() {
     try {
       if (editingEntry) {
         // Update existing entry
-        const response = await fetch(`/api/worklogs/${editingEntry.id}`, {
+        const response = await apiFetch(`/api/worklogs/${editingEntry.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -252,7 +253,7 @@ export default function UserDashboardPage() {
         console.log('🔍 Auth token present:', !!authToken);
         console.log('🔍 Auth token length:', authToken?.length || 0);
         
-        const response = await fetch('/api/worklogs', {
+        const response = await apiFetch('/api/worklogs', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -326,7 +327,7 @@ export default function UserDashboardPage() {
 
   const handleDeleteEntry = async (entryId: string) => {
     try {
-      const response = await fetch(`/api/worklogs/${entryId}`, {
+      const response = await apiFetch(`/api/worklogs/${entryId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`

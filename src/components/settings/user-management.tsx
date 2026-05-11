@@ -12,6 +12,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
+import { apiFetch } from '@/lib/api/fetch';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import {
   Table,
@@ -31,11 +31,11 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { 
-  UserPlus, 
-  Edit, 
-  Trash2, 
-  Search, 
+import {
+  ExternalLink,
+  Edit,
+  Trash2,
+  Search,
   RefreshCw,
   Eye,
   EyeOff
@@ -70,7 +70,6 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedUser, setSelectedUser] = useState<UserWithStats | null>(null);
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -87,7 +86,7 @@ export default function UserManagement() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/users', {
+      const response = await apiFetch('/api/users', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -112,7 +111,7 @@ export default function UserManagement() {
 
   const fetchUserDetails = async (userId: string) => {
     try {
-      const response = await fetch(`/api/users/${userId}`, {
+      const response = await apiFetch(`/api/users/${userId}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -131,58 +130,6 @@ export default function UserManagement() {
         variant: "destructive",
       });
       return null;
-    }
-  };
-
-  const handleCreateUser = async () => {
-    try {
-      if (!formData.name || !formData.email || !formData.password) {
-        toast({
-          title: "Validation Error",
-          description: "Please fill in all required fields",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      if (formData.password.length < 6) {
-        toast({
-          title: "Validation Error",
-          description: "Password must be at least 6 characters long",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const response = await fetch('/api/users', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
-        },
-        body: JSON.stringify(formData)
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || 'Failed to create user');
-      }
-
-      toast({
-        title: "Success",
-        description: "User created successfully",
-      });
-
-      setIsCreateDialogOpen(false);
-      setFormData({ name: '', email: '', password: '', role: 'User', isActive: true });
-      fetchUsers();
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
     }
   };
 
@@ -214,7 +161,7 @@ export default function UserManagement() {
         ...(formData.password && { password: formData.password })
       };
 
-      const response = await fetch(`/api/users/${selectedUser.id}`, {
+      const response = await apiFetch(`/api/users/${selectedUser.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -251,7 +198,7 @@ export default function UserManagement() {
     try {
       if (!selectedUser) return;
 
-      const response = await fetch(`/api/users/${selectedUser.id}`, {
+      const response = await apiFetch(`/api/users/${selectedUser.id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
@@ -316,91 +263,23 @@ export default function UserManagement() {
       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
         <div>
           <h2 className="text-2xl font-semibold">User Management</h2>
-          <p className="text-muted-foreground">Create and manage user accounts</p>
+          <p className="text-muted-foreground">View and manage TimeWise user accounts</p>
         </div>
         <div className="flex gap-2">
           <Button onClick={fetchUsers} variant="outline" size="sm">
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh
           </Button>
-          <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <UserPlus className="w-4 h-4 mr-2" />
-                Add User
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create New User</DialogTitle>
-                <DialogDescription>
-                  Enter the user details to create a new account.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="create-name">Full Name</Label>
-                  <Input
-                    id="create-name"
-                    value={formData.name}
-                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder="Enter full name"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="create-email">Email</Label>
-                  <Input
-                    id="create-email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                    placeholder="Enter email address"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="create-password">Password</Label>
-                  <div className="relative">
-                    <Input
-                      id="create-password"
-                      type={showPassword ? "text" : "password"}
-                      value={formData.password}
-                      onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                      placeholder="Enter password (min 6 characters)"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                      onClick={() => setShowPassword(!showPassword)}
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="create-role">Role</Label>
-                  <Select value={formData.role} onValueChange={(value: 'Admin' | 'User' | 'Inspection' | 'Developer') => setFormData(prev => ({ ...prev, role: value }))}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="User">User</SelectItem>
-                      <SelectItem value="Admin">Admin</SelectItem>
-                      <SelectItem value="Inspection">Inspection</SelectItem>
-                      <SelectItem value="Developer">Developer</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateUser}>Create User</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <a
+            href={`${process.env.NEXT_PUBLIC_LOF_PORTAL_URL ?? 'http://localhost:3001'}/employee-management`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Button size="sm" variant="outline" className="border-amber-300 text-amber-800 hover:bg-amber-50">
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Add Users in Portal
+            </Button>
+          </a>
         </div>
       </div>
 

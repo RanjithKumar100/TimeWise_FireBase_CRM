@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { apiFetch } from '@/lib/api/fetch';
 import { AlertTriangle, Wrench } from 'lucide-react';
 
 interface MaintenanceWrapperProps {
@@ -18,7 +19,7 @@ export default function MaintenanceWrapper({ children }: MaintenanceWrapperProps
   useEffect(() => {
     const checkMaintenanceMode = async () => {
       try {
-        const response = await fetch('/api/maintenance-check');
+        const response = await apiFetch('/api/maintenance-check');
         if (response.ok) {
           const result = await response.json();
           setMaintenanceMode(result.maintenanceMode);

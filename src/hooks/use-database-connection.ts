@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '@/lib/api/fetch';
 
 export interface DatabaseStatus {
   status: 'connected' | 'connecting' | 'disconnected' | 'error' | 'unknown';
@@ -28,7 +29,7 @@ export function useDatabaseConnection(checkInterval: number = 30000) {
     setIsChecking(true);
     
     try {
-      const response = await fetch('/api/health/db', {
+      const response = await apiFetch('/api/health/db', {
         method: 'GET',
         headers: {
           'Cache-Control': 'no-cache'

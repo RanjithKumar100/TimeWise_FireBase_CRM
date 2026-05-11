@@ -8,10 +8,14 @@ if (!JWT_SECRET) {
 }
 
 export interface JWTPayload {
-  userId: string;
-  email: string;
-  role: 'Admin' | 'User' | 'Inspection' | 'Developer';
-  name: string;
+  userId:      string;
+  email:       string;
+  role:        'Admin' | 'User' | 'Inspection' | 'Developer';
+  name:        string;
+  // HR identity fields — populated by LOF SSO, null for direct-login accounts
+  department?: string | null;
+  job_role?:   string | null;
+  badge_id?:   string | null;
 }
 
 export function generateToken(payload: JWTPayload): string {

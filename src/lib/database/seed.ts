@@ -1,129 +1,60 @@
-import dbConnect from './mongodb';
-import User from '../models/User';
-import WorkLog from '../models/WorkLog';
+/**
+ * seed.ts — TimeWise database seeder (Prisma / PostgreSQL)
+ *
+ * Creates default Admin and Developer accounts so the app is
+ * usable right after `prisma db push`.
+ *
+ * Called by /api/seed (dev only) and scripts/database/create-admin.js
+ */
 
-export async function seedDatabase() {
-  try {
-    await dbConnect();
+import prisma from './prisma';
+import bcrypt from 'bcryptjs';
 
-    // Clear existing data
-    console.log('🗑️  Clearing existing data...');
-    await User.deleteMany({});
-    await WorkLog.deleteMany({});
+const DEFAULT_USERS = [
+  {
+    name:     'LOF Administrator',
+    email:    'admin@lof.internal',
+    password: 'Lof@Admin2024',
+    role:     'Admin' as const,
+  },
+  {
+    name:     'Developer',
+    email:    'developer@lof.internal',
+    password: 'Dev@2024',
+    role:     'Developer' as const,
+  },
+];
 
-    // Create users
-    console.log('👥 Creating users...');
-    const users = [
-      {
-        name: 'Alex Johnson',
-        email: 'alex.johnson@timewise.com',
-        password: 'admin123',
-        role: 'Admin' as const,
-        isActive: true,
-      },
-      {
-        name: 'Developer',
-        email: 'developer@timewise.com',
-        password: 'dev123',
-        role: 'Developer' as const,
-        isActive: true,
-      },
-      {
-        name: 'Maria Garcia',
-        email: 'maria.garcia@timewise.com',
-        password: 'user123',
-        role: 'User' as const,
-        isActive: true,
-      },
-      {
-        name: 'James Smith',
-        email: 'james.smith@timewise.com',
-        password: 'user123',
-        role: 'User' as const,
-        isActive: true,
-      },
-      {
-        name: 'Priya Patel',
-        email: 'priya.patel@timewise.com',
-        password: 'user123',
-        role: 'User' as const,
-        isActive: true,
-      },
-      {
-        name: 'Kenji Tanaka',
-        email: 'kenji.tanaka@timewise.com',
-        password: 'user123',
-        role: 'User' as const,
-        isActive: true,
-      },
-    ];
+export async function seedDatabase(): Promise<{ users: number; workLogs: number }> {
+  console.log('🌱 Seeding TimeWise PostgreSQL database...');
 
-    const createdUsers = [];
-    for (const userData of users) {
-      const user = new User(userData);
-      await user.save(); // This triggers the pre-save hook for password hashing
-      createdUsers.push(user);
-    }
-    console.log(`✅ Created ${createdUsers.length} users`);
+  let usersCreated = 0;
 
-    // Create sample work logs
-    console.log('📋 Creating sample work logs...');
-    const verticles = ['CMIS', 'TRI', 'LOF', 'TRG'];
-    const countries = ['USA', 'UK', 'Canada', 'Australia', 'Japan'];
-    const tasks = [
-      'Video Editing',
-      'Graphic Design',
-      'Sound Mixing',
-      'Animation',
-      'Project Management',
-      'Client Meeting',
-      'Research & Development',
-      'Quality Assurance',
-      'Content Creation',
-      'Code Review',
-    ];
+  for (const u of DEFAULT_USERS) {
+    const exists = await prisma.user.findFirst({
+      where: { email: u.email },
+    });
 
-    const workLogs = [];
-    
-    // Generate work logs for the last 30 days
-    for (let i = 0; i < 75; i++) {
-      const user = createdUsers[Math.floor(Math.random() * createdUsers.length)];
-      const daysAgo = Math.floor(Math.random() * 30);
-      const workDate = new Date();
-      workDate.setDate(workDate.getDate() - daysAgo);
-      
-      // Random creation time (could be same day as work or a few days later)
-      const createdDate = new Date(workDate);
-      const creationDelayDays = Math.random() < 0.7 ? 0 : Math.floor(Math.random() * 3);
-      createdDate.setDate(createdDate.getDate() + creationDelayDays);
-      
-      workLogs.push({
-        userId: user.userId,
-        date: workDate,
-        verticle: verticles[Math.floor(Math.random() * verticles.length)],
-        country: countries[Math.floor(Math.random() * countries.length)],
-        task: tasks[Math.floor(Math.random() * tasks.length)],
-        hours: Math.floor(Math.random() * 8 + 1), // 1-8 hours
-        minutes: [0, 15, 30, 45][Math.floor(Math.random() * 4)], // 0, 15, 30, or 45 minutes
-        createdAt: createdDate,
-        updatedAt: createdDate,
+    if (!exists) {
+      const hashed = await bcrypt.hash(u.password, 12);
+      await prisma.user.create({
+        data: {
+          name:     u.name,
+          email:    u.email,
+          password: hashed,
+          role:     u.role,
+          isActive: true,
+        },
       });
+      console.log(`  ✅ Created ${u.role}: ${u.email}`);
+      usersCreated++;
+    } else {
+      console.log(`  ⏭️  Already exists: ${u.email}`);
     }
-
-    const createdWorkLogs = await WorkLog.insertMany(workLogs);
-    console.log(`✅ Created ${createdWorkLogs.length} work logs`);
-
-    console.log('🎉 Database seeded successfully!');
-    console.log('\n📋 Login Credentials:');
-    console.log('Admin: alex.johnson@timewise.com / admin123');
-    console.log('Users: [name]@timewise.com / user123');
-    
-    return {
-      users: createdUsers.length,
-      workLogs: createdWorkLogs.length,
-    };
-  } catch (error) {
-    console.error('❌ Seed error:', error);
-    throw error;
   }
+
+  const workLogs = await prisma.workLog.count();
+  console.log(`🌱 Seed done — ${usersCreated} new users, ${workLogs} existing work logs.`);
+
+  return { users: usersCreated, workLogs };
 }

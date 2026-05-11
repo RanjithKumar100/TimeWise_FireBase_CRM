@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { format, subDays, isWeekend } from 'date-fns';
 import { useAuth } from './use-auth';
 import { apiClient } from '@/lib/api/client';
+import { apiFetch } from '@/lib/api/fetch';
 
 export interface MissingLogDate {
   date: string;
@@ -77,7 +78,7 @@ export function useNotifications() {
     if (!user) return;
 
     try {
-      const response = await fetch('/api/notifications/user?limit=20&unreadOnly=true', {
+      const response = await apiFetch('/api/notifications/user?limit=20&unreadOnly=true', {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
@@ -165,7 +166,7 @@ export function useNotifications() {
   const dismissUserNotification = useCallback(async (notificationId: string) => {
     try {
       // Call API to mark notification as read/dismissed
-      await fetch('/api/notifications/user', {
+      await apiFetch('/api/notifications/user', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -195,7 +196,7 @@ export function useNotifications() {
       // Clear user notifications
       if (userNotifications.length > 0) {
         const userNotificationIds = userNotifications.map(n => n.id);
-        await fetch('/api/notifications/user', {
+        await apiFetch('/api/notifications/user', {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',

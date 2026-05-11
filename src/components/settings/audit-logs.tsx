@@ -12,6 +12,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
+import { apiFetch } from '@/lib/api/fetch';
 import {
   Table,
   TableBody,
@@ -184,7 +185,7 @@ export default function AuditLogs() {
   const fetchAuditLogs = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/audit-logs', {
+      const response = await apiFetch('/api/audit-logs', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }

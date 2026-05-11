@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { apiFetch } from '@/lib/api/fetch';
 import { Search, Calendar, Users, Eye, CheckCircle, XCircle, Clock, Download, Filter } from 'lucide-react';
 import { ComplianceCalendarView } from '@/components/inspection/compliance-calendar-view';
 import { UserSearchDialog } from '@/components/inspection/user-search-dialog';
@@ -69,7 +70,7 @@ export default function InspectionDashboard() {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/users', {
+      const response = await apiFetch('/api/users', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -89,7 +90,7 @@ export default function InspectionDashboard() {
 
   const fetchLeaveDates = async () => {
     try {
-      const response = await fetch('/api/leaves', {
+      const response = await apiFetch('/api/leaves', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -135,7 +136,7 @@ export default function InspectionDashboard() {
 
       // Add cache-busting timestamp to ensure fresh data
       const timestamp = new Date().getTime();
-      const response = await fetch(`/api/worklogs?startDate=${startDate.toISOString().split('T')[0]}&endDate=${endDate.toISOString().split('T')[0]}&_t=${timestamp}`, {
+      const response = await apiFetch(`/api/worklogs?startDate=${startDate.toISOString().split('T')[0]}&endDate=${endDate.toISOString().split('T')[0]}&_t=${timestamp}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`,
           'Cache-Control': 'no-cache, no-store, must-revalidate',

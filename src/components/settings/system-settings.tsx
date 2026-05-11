@@ -12,6 +12,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
+import { apiFetch } from '@/lib/api/fetch';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -89,7 +90,7 @@ export default function SystemSettings() {
 
   const fetchSystemConfig = async () => {
     try {
-      const response = await fetch('/api/system-config', {
+      const response = await apiFetch('/api/system-config', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -143,7 +144,7 @@ export default function SystemSettings() {
     try {
       setLoading(true);
       
-      const response = await fetch('/api/system-config', {
+      const response = await apiFetch('/api/system-config', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

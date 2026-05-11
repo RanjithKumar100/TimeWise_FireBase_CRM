@@ -36,28 +36,29 @@ const nextConfig: NextConfig = {
       {
         source: '/api/(.*)',
         headers: [
-          {
-            key: 'Access-Control-Allow-Origin',
-            value: '*',
-          },
-          {
-            key: 'Access-Control-Allow-Methods',
-            value: 'GET, POST, PUT, DELETE, OPTIONS',
-          },
-          {
-            key: 'Access-Control-Allow-Headers',
-            value: 'Content-Type, Authorization',
-          },
+          { key: 'Access-Control-Allow-Origin',  value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, PATCH, OPTIONS' },
+          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
+          { key: 'Access-Control-Max-Age',       value: '86400' },
         ],
       },
     ];
+  },
+
+  // Fix: Edge Runtime (middleware) cannot use eval() source maps in dev mode.
+  // If middleware is ever re-added, this prevents the EvalError crash.
+  webpack(config, { nextRuntime }) {
+    if (nextRuntime === 'edge') {
+      config.devtool = false;
+    }
+    return config;
   },
 
   // Required for Docker standalone build
   output: 'standalone',
 
   // Fix: Cross-origin warning for dev server (Next.js 15+)
-  allowedDevOrigins: ['timewise.cmis.ac.in'],
+  allowedDevOrigins: ['timewise.cmis.ac.in', '192.168.1.82'],
 };
 
 export default nextConfig;

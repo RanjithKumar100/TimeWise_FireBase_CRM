@@ -1,6 +1,6 @@
 import * as cron from 'node-cron';
 import { notificationService } from '../notification';
-import Leave from '../../models/Leave';
+import prisma from '../../database/prisma';
 
 class CronService {
   private jobs: Map<string, cron.ScheduledTask> = new Map();
@@ -104,8 +104,15 @@ class CronService {
         yesterday.setDate(yesterday.getDate() - 1);
         const yesterdayString = yesterday.toISOString().split('T')[0];
         
-        // Check if yesterday was a leave day
-        const isYesterdayLeave = await Leave.isLeaveDay(yesterday);
+        // Check if yesterday was a leave day (company holiday)
+        const startOfDay = new Date(yesterday);
+        startOfDay.setHours(0, 0, 0, 0);
+        const endOfDay = new Date(yesterday);
+        endOfDay.setHours(23, 59, 59, 999);
+        const leaveRecord = await prisma.leave.findFirst({
+          where: { date: { gte: startOfDay, lte: endOfDay } },
+        });
+        const isYesterdayLeave = !!leaveRecord;
         
         if (isYesterdayLeave) {
           return; // Skip if yesterday was a leave day

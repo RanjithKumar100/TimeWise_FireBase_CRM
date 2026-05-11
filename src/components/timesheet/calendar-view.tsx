@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { apiFetch } from '@/lib/api/fetch';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth, isSameDay, addMonths, subMonths } from 'date-fns';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -34,7 +35,7 @@ export default function CalendarView({ entries, employees }: CalendarViewProps) 
 
       // Add cache busting to ensure fresh data
       const timestamp = new Date().getTime();
-      const response = await fetch(`/api/leaves?startDate=${startDate}&endDate=${endDate}&_t=${timestamp}`, {
+      const response = await apiFetch(`/api/leaves?startDate=${startDate}&endDate=${endDate}&_t=${timestamp}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`,
           'Cache-Control': 'no-cache, no-store, must-revalidate',

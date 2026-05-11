@@ -43,7 +43,9 @@ function SSOHandler() {
       localStorage.setItem('lof-portal-token', lofToken);
 
       // Exchange with TimeWise SSO endpoint
-      const res = await fetch('/api/auth/lof-sso', {
+      // Use apiFetch so basePath (/timesheet) is included
+      const { apiFetch } = await import('@/lib/api/fetch');
+      const res = await apiFetch('/api/auth/lof-sso', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lof_token: lofToken }),

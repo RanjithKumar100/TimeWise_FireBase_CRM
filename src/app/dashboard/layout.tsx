@@ -1,11 +1,29 @@
 'use client';
 
+/** Append ?lof_token= so the destination app can SSO straight in. */
+function withLofToken(base: string): string {
+  if (typeof window === 'undefined') return base;
+  const token =
+    localStorage.getItem('lof_token') ||
+    localStorage.getItem('lof-portal-token');
+  if (!token) return base;
+  try {
+    const url = new URL(base);
+    url.searchParams.set('lof_token', token);
+    return url.toString();
+  } catch {
+    return base + (base.includes('?') ? '&' : '?') + 'lof_token=' + encodeURIComponent(token);
+  }
+}
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Clock, LayoutDashboard, Shield, LogOut, User, Settings, Bell, Eye, Activity, LayoutGrid } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
+import { assetPath } from '@/lib/api/fetch';
+import CompanySwitcher from '@/components/company-switcher';
 import {
   Sidebar,
   SidebarContent,
@@ -59,10 +77,10 @@ export default function DashboardLayout({
           <SidebarHeader className="p-4 lg:p-6 border-b border-sidebar-border">
             <div className="flex items-center gap-3">
   <div className="flex items-center justify-center w-12 h-12 bg-white rounded-lg shadow-sm overflow-hidden">
-    <img 
-      src="/images/logos/trg-logo.png" 
-      alt="TRG Logo" 
-      className="w-8 h-8 object-contain" 
+    <img
+      src={assetPath('/images/logos/trg-logo.png')}
+      alt="TRG Logo"
+      className="w-8 h-8 object-contain"
     />
   </div>
   <div className="flex-1 min-w-0">
@@ -159,9 +177,9 @@ export default function DashboardLayout({
               <div className="flex flex-col items-center justify-end">
                 <p className="lab-of-future-brand cursor-default mb-0">DEVELOPED BY</p>
                 <div className="flex items-center justify-center -mt-9">
-                  <img 
-                    src="/images/logos/lof-alternate.png" 
-                    alt="Lab of Future Logo" 
+                  <img
+                    src={assetPath('/images/logos/lof-alternate.png')}
+                    alt="Lab of Future Logo"
                     className="lof-logo cursor-pointer"
                   />
                 </div>
@@ -186,6 +204,9 @@ export default function DashboardLayout({
               {!isInspection() && <NotificationDropdown />}
             </div>
 
+            {/* Company Switcher — Horilla business-icon equivalent */}
+            <CompanySwitcher userRole={user.role} />
+
             {/* ── LOF App Switcher ── */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -199,13 +220,21 @@ export default function DashboardLayout({
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <a href={process.env.NEXT_PUBLIC_FEEDBACK_URL ?? "http://localhost:3000"} className="cursor-pointer">Feedback</a>
+                  <a href="#" onClick={e => { e.preventDefault(); window.location.href = withLofToken(process.env.NEXT_PUBLIC_FEEDBACK_URL ?? "http://localhost:3002/feedback"); }} className="cursor-pointer">Feedback</a>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <a href={process.env.NEXT_PUBLIC_SYNCFLOW_URL ?? "http://localhost:3002/syncflow"} className="cursor-pointer">SyncFlow</a>
+                  <a href="#" onClick={e => { e.preventDefault(); window.location.href = withLofToken((process.env.NEXT_PUBLIC_SYNCFLOW_URL ?? "http://localhost:3000/syncflow") + "/sso"); }} className="cursor-pointer">SyncFlow</a>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <a href={process.env.NEXT_PUBLIC_HR_URL ?? "http://localhost:8001"} className="cursor-pointer">HR</a>
+                  <a href={process.env.NEXT_PUBLIC_HR_URL ?? "http://localhost:8080"} className="cursor-pointer">HR</a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a
+                    href={`${process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3001"}/agent-dashboard`}
+                    className="cursor-pointer"
+                  >
+                    Agent Dashboard
+                  </a>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>

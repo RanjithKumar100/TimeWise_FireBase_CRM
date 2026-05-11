@@ -1,49 +1,30 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { apiFetch } from '@/lib/api/fetch';
 import type { Employee } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Badge } from '@/components/ui/badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Pagination, PaginationInfo } from '@/components/ui/pagination';
 import { useToast } from '@/hooks/use-toast';
-import { PlusCircle, UserX, UserCheck, Trash2, Shield, User, Eye, Code } from 'lucide-react';
+import { ExternalLink, UserX, UserCheck, Trash2, Shield, User, Eye, Code } from 'lucide-react';
 
 interface ManageUsersProps {
   employees: Employee[];
-  onUserAdded: (newUser: Employee) => void;
+  onUserAdded?: (newUser: Employee) => void;
   onUserUpdated: (updatedUser: Employee) => void;
   onUserDeleted: (userId: string) => void;
 }
 
-const formSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters.'),
-  email: z.string().email('Please enter a valid email address.'),
-  role: z.enum(['User', 'Admin', 'Inspection', 'Developer'], { required_error: 'Please select a role.' }),
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
-});
-
-type UserFormValues = z.infer<typeof formSchema>;
-
 const ITEMS_PER_PAGE = 10;
 
-export default function ManageUsers({ employees, onUserAdded, onUserUpdated, onUserDeleted }: ManageUsersProps) {
+export default function ManageUsers({ employees, onUserUpdated, onUserDeleted }: ManageUsersProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  
-  const form = useForm<UserFormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: { name: '', email: '', role: 'User', password: '' },
-  });
 
   // Pagination logic
   const totalPages = Math.ceil(employees.length / ITEMS_PER_PAGE);
@@ -56,55 +37,10 @@ export default function ManageUsers({ employees, onUserAdded, onUserUpdated, onU
     setCurrentPage(page);
   };
 
-  const onSubmit = async (data: UserFormValues) => {
-    try {
-      setLoading('create');
-      const response = await fetch('/api/users', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
-        },
-        body: JSON.stringify(data)
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to create user');
-      }
-
-      const result = await response.json();
-      const newUser: Employee = {
-        id: result.data.user.id,
-        name: result.data.user.name,
-        email: result.data.user.email,
-        role: result.data.user.role,
-        isActive: result.data.user.isActive,
-        department: 'General',
-        joinedAt: new Date(result.data.user.createdAt),
-      };
-      
-      onUserAdded(newUser);
-      form.reset();
-      toast({
-        title: 'User Created!',
-        description: `${newUser.name} has been added to the team.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error.message || 'Failed to create user',
-        variant: 'destructive',
-      });
-    } finally {
-      setLoading(null);
-    }
-  };
-
   const handleToggleUserStatus = async (user: Employee) => {
     try {
       setLoading(user.id);
-      const response = await fetch(`/api/users/${user.id}`, {
+      const response = await apiFetch(`/api/users/${user.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -143,7 +79,7 @@ export default function ManageUsers({ employees, onUserAdded, onUserUpdated, onU
   const handleDeleteUser = async (user: Employee) => {
     try {
       setLoading(user.id);
-      const response = await fetch(`/api/users/${user.id}`, {
+      const response = await apiFetch(`/api/users/${user.id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
@@ -171,9 +107,38 @@ export default function ManageUsers({ employees, onUserAdded, onUserUpdated, onU
     }
   };
 
+  const portalUrl = process.env.NEXT_PUBLIC_LOF_PORTAL_URL ?? 'http://localhost:3002';
+
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+    <div className="flex flex-col gap-6">
+      {/* Portal redirect banner */}
+      <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 shrink-0 text-amber-500">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-amber-800">User creation is managed through the Platform Portal</p>
+            <p className="text-sm text-amber-700 mt-0.5">
+              Creating users here is disabled. Add employees in the Portal — they are automatically provisioned across TimeWise, SyncFlow, and all LOF apps via SSO.
+            </p>
+          </div>
+        </div>
+        <a
+          href={`${portalUrl}/employee-management`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Button size="sm" variant="outline" className="shrink-0 ml-4 border-amber-300 text-amber-800 hover:bg-amber-100">
+            <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+            Open Portal
+          </Button>
+        </a>
+      </div>
+
+      <Card>
         <CardHeader>
           <CardTitle>Team Members ({employees.length})</CardTitle>
           <CardDescription>Manage all users in the system.</CardDescription>
@@ -308,85 +273,6 @@ export default function ManageUsers({ employees, onUserAdded, onUserUpdated, onU
               />
             </div>
           )}
-        </CardContent>
-      </Card>
-      
-      <Card>
-        <CardHeader>
-          <CardTitle>Create New User</CardTitle>
-          <CardDescription>Add a new team member.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Full Name</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g: Jagath" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email Address</FormLabel>
-                    <FormControl>
-                      <Input type="email" placeholder="e.g: jagath@company.com" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="role"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Role</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select a role" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="User">User</SelectItem>
-                        <SelectItem value="Admin">Admin</SelectItem>
-                        <SelectItem value="Inspection">Inspection</SelectItem>
-                        <SelectItem value="Developer">Developer</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" placeholder="Set a password" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full" disabled={loading === 'create'}>
-                <PlusCircle className="mr-2 h-4 w-4" />
-                {loading === 'create' ? 'Creating User...' : 'Add User'}
-              </Button>
-            </form>
-          </Form>
         </CardContent>
       </Card>
     </div>

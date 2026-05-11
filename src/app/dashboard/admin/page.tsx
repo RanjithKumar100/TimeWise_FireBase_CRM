@@ -2,6 +2,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { apiFetch } from '@/lib/api/fetch';
 import type { Employee, Verticle } from '@/lib/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -67,7 +68,7 @@ export default function AdminDashboardPage() {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/users', {
+      const response = await apiFetch('/api/users', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -121,7 +122,7 @@ export default function AdminDashboardPage() {
 
   const fetchWorkLogs = async () => {
     try {
-      const response = await fetch('/api/worklogs?limit=1000', {
+      const response = await apiFetch('/api/worklogs?limit=1000', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -335,7 +336,7 @@ export default function AdminDashboardPage() {
     try {
       if (editingEntry) {
         // Update existing entry
-        const response = await fetch(`/api/worklogs/${editingEntry.id}`, {
+        const response = await apiFetch(`/api/worklogs/${editingEntry.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -391,7 +392,7 @@ export default function AdminDashboardPage() {
         });
       } else {
         // Create new entry
-        const response = await fetch('/api/worklogs', {
+        const response = await apiFetch('/api/worklogs', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -457,7 +458,7 @@ export default function AdminDashboardPage() {
       
       if (entry?.status === 'rejected') {
         // If already rejected, permanently delete
-        response = await fetch(`/api/worklogs/${entryId}`, {
+        response = await apiFetch(`/api/worklogs/${entryId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -468,7 +469,7 @@ export default function AdminDashboardPage() {
         successMessage = "Work log permanently deleted successfully";
       } else {
         // If approved, reject it (soft delete)
-        response = await fetch(`/api/worklogs/${entryId}`, {
+        response = await apiFetch(`/api/worklogs/${entryId}`, {
           method: 'DELETE',
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
@@ -777,9 +778,8 @@ export default function AdminDashboardPage() {
         </TabsContent>
 
         <TabsContent value="manage-users" className="mt-4">
-            <ManageUsers 
-              employees={users} 
-              onUserAdded={handleUserAdded}
+            <ManageUsers
+              employees={users}
               onUserUpdated={handleUserUpdated}
               onUserDeleted={handleUserDeleted}
             />

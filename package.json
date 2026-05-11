@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 9002 -H 0.0.0.0",
+    "dev": "set NODE_ENV=development && next dev -p 9002 -H 0.0.0.0",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "next build",
@@ -16,9 +16,8 @@
     "pm2:restart": "pm2 restart all",
     "pm2:logs": "pm2 logs",
     "db:seed": "node scripts/database/create-admin.js",
-    "db:backup": "node scripts/database/mongodb-backup-improved.js",
-    "db:restore": "node scripts/database/mongodb-restore.js",
-    "db:backup:list": "node scripts/database/mongodb-backup-improved.js list",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
     "deploy": "npm run build:clean && npm run pm2:restart",
     "lint": "next lint",
     "typecheck": "tsc --noEmit"
@@ -80,10 +79,10 @@
     "tailwind-merge": "^3.0.1",
     "tailwindcss-animate": "^1.0.7",
     "xlsx": "^0.18.5",
-    "zod": "^3.24.2"
+    "zod": "^3.24.2",
+    "@prisma/client": "^5.22.0"
   },
   "devDependencies": {
-    "@prisma/client": "^5.22.0",
     "@types/html2canvas": "^0.5.35",
     "@types/node": "^20",
     "@types/react": "^18",

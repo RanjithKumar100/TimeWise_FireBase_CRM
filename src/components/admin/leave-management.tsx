@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { apiFetch } from '@/lib/api/fetch';
 import { Calendar, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { formatDateForAPI } from '@/lib/utils/date';
@@ -52,7 +53,7 @@ export default function LeaveManagement() {
 
   const fetchLeaveDates = async () => {
     try {
-      const response = await fetch('/api/leaves', {
+      const response = await apiFetch('/api/leaves', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -94,7 +95,7 @@ export default function LeaveManagement() {
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/leaves', {
+      const response = await apiFetch('/api/leaves', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -141,7 +142,7 @@ export default function LeaveManagement() {
 
   const handleDeleteLeave = async (leaveId: string) => {
     try {
-      const response = await fetch(`/api/leaves/${leaveId}`, {
+      const response = await apiFetch(`/api/leaves/${leaveId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`

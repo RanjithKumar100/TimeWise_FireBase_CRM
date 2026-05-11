@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api/fetch';
 import { Loader2, Mail, MailX, Trash2, AlertTriangle, Check, X } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 
@@ -28,7 +29,7 @@ export function MailSystemControl() {
   const fetchMailSystemStatus = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/mail-system', {
+      const response = await apiFetch('/api/mail-system', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`,
         },
@@ -60,7 +61,7 @@ export function MailSystemControl() {
       setToggling(true);
       const newState = !status.mailSystemEnabled;
 
-      const response = await fetch('/api/mail-system', {
+      const response = await apiFetch('/api/mail-system', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -101,7 +102,7 @@ export function MailSystemControl() {
     try {
       setClearing(true);
 
-      const response = await fetch('/api/mail-system/clear-notifications', {
+      const response = await apiFetch('/api/mail-system/clear-notifications', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

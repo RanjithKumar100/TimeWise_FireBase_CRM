@@ -19,6 +19,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils/helpers';
 import type { TimesheetEntry, Employee } from '@/lib/types';
+import { apiFetch } from '@/lib/api/fetch';
 import { formatDateForAPI } from '@/lib/utils/date';
 
 
@@ -98,7 +99,7 @@ export default function TimesheetForm({ onSave, currentUser, myTasks, editingEnt
 
   const fetchSystemConfig = async () => {
     try {
-      const response = await fetch('/api/system-config', {
+      const response = await apiFetch('/api/system-config', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -159,7 +160,7 @@ export default function TimesheetForm({ onSave, currentUser, myTasks, editingEnt
       const dateString = formatDateForAPI(selectedDate);
       console.log('🔍 Fetching daily hours for date:', dateString, 'User:', currentUser.id);
       
-      const response = await fetch('/api/worklogs', {
+      const response = await apiFetch('/api/worklogs', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -218,7 +219,7 @@ export default function TimesheetForm({ onSave, currentUser, myTasks, editingEnt
       const startDate = formatDateForAPI(threeMonthsAgo);
       const endDate = formatDateForAPI(today);
       
-      const response = await fetch(`/api/leaves?startDate=${startDate}&endDate=${endDate}`, {
+      const response = await apiFetch(`/api/leaves?startDate=${startDate}&endDate=${endDate}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }

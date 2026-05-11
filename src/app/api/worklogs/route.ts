@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/database/prisma';
 import { getAuthenticatedUser, createErrorResponse, createSuccessResponse } from '@/lib/auth/index';
 import { parseAPIDate } from '@/lib/utils/date';
+import { verticleCompanyWhere } from '@/lib/company-filter';
 import fs from 'fs';
 import path from 'path';
 
@@ -43,7 +44,9 @@ export async function GET(request: NextRequest) {
     const skip = (page - 1) * limit;
     const personalOnly = searchParams.get('personalOnly') === 'true';
 
-    const where: any = { status: 'approved' };
+    // ── Company filter (mirrors Horilla's CompanyMiddleware) ──────────────────
+    const companySlug = searchParams.get('company');
+    const where: any = { status: 'approved', ...verticleCompanyWhere(companySlug) };
 
     if ((authUser.role !== 'Admin' && authUser.role !== 'Inspection') || personalOnly) {
       where.userId = authUser.userId;

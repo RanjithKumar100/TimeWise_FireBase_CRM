@@ -1,114 +1,46 @@
-const mongoose = require('mongoose');
-require('dotenv').config();
+/**
+ * create-admin.js — TimeWise admin seeder (PostgreSQL / Prisma)
+ *
+ * Usage:  node scripts/database/create-admin.js
+ *    or:  npm run db:seed
+ *
+ * Requires DATABASE_URL in .env.local
+ */
 
-// Define User Schema (must match your model)
-const userSchema = new mongoose.Schema(
-  {
-    userId: {
-      type: String,
-      required: true,
-      unique: true,
-      default: () => new mongoose.Types.ObjectId().toString(),
-    },
-    name: {
-      type: String,
-      required: [true, 'Name is required'],
-      trim: true,
-      maxlength: [100, 'Name cannot exceed 100 characters'],
-    },
-    email: {
-      type: String,
-      required: [true, 'Email is required'],
-      unique: true,
-      lowercase: true,
-      trim: true,
-      match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
-        'Please enter a valid email address',
-      ],
-    },
-    password: {
-      type: String,
-      required: [true, 'Password is required'],
-      minlength: [6, 'Password must be at least 6 characters long'],
-    },
-    role: {
-      type: String,
-      enum: ['Admin', 'User', 'Inspection', 'Developer'],
-      default: 'User',
-      required: true,
-    },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-  },
-  {
-    timestamps: true,
-  }
-);
+'use strict';
 
-// Hash password before saving
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+require('dotenv').config({ path: '.env.local' });
+const { PrismaClient } = require('@prisma/client');
+const bcrypt = require('bcryptjs');
 
-  try {
-    const bcrypt = require('bcryptjs');
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (error) {
-    next(error);
-  }
-});
+const prisma = new PrismaClient();
 
-const User = mongoose.model('User', userSchema);
+const ADMINS = [
+  { name: 'LOF Administrator', email: 'admin@lof.internal',     password: 'Lof@Admin2024', role: 'Admin' },
+  { name: 'Developer',         email: 'developer@lof.internal', password: 'Dev@2024',       role: 'Developer' },
+];
 
-async function createAdmin() {
-  try {
-    // Connect to MongoDB
-    const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/Timewise';
-    await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connected to MongoDB');
+async function main() {
+  console.log('\n🌱  TimeWise — Create Admin Accounts (PostgreSQL)');
+  console.log('──────────────────────────────────────────────────');
 
-    // Admin user details
-    const adminData = {
-      name: 'Admin User',
-      email: 'admin@example.com',
-      password: 'admin123456',
-      role: 'Admin',
-      isActive: true,
-    };
-
-    // Check if admin already exists
-    const existingAdmin = await User.findOne({ email: adminData.email });
-    if (existingAdmin) {
-      console.log('⚠️  Admin user already exists with email:', adminData.email);
-      console.log('User ID:', existingAdmin.userId);
-      console.log('Name:', existingAdmin.name);
-      console.log('Role:', existingAdmin.role);
-      return;
+  for (const u of ADMINS) {
+    const existing = await prisma.user.findFirst({ where: { email: u.email } });
+    if (existing) {
+      console.log(`  ⏭️   Already exists: ${u.email} (${existing.role})`);
+      continue;
     }
-
-    // Create new admin user
-    const admin = new User(adminData);
-    await admin.save();
-
-    console.log('\n🎉 Admin user created successfully!');
-    console.log('\n📋 Login Credentials:');
-    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    console.log('Email:    ', adminData.email);
-    console.log('Password: ', adminData.password);
-    console.log('Role:     ', admin.role);
-    console.log('User ID:  ', admin.userId);
-    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-
-  } catch (error) {
-    console.error('❌ Error creating admin:', error.message);
-  } finally {
-    await mongoose.disconnect();
-    console.log('👋 Disconnected from MongoDB');
+    const hashed = await bcrypt.hash(u.password, 12);
+    const created = await prisma.user.create({
+      data: { name: u.name, email: u.email, password: hashed, role: u.role, isActive: true },
+    });
+    console.log(`  ✅  Created ${created.role}: ${created.email}`);
   }
+
+  const total = await prisma.user.count();
+  console.log(`\n✔   Done — ${total} total users in timesheet database.\n`);
 }
 
-createAdmin();
+main()
+  .catch(e => { console.error('❌  Error:', e.message); process.exit(1); })
+  .finally(() => prisma.$disconnect());

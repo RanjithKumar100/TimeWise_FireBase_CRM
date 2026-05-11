@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { apiFetch } from '@/lib/api/fetch';
 import { ChevronLeft, ChevronRight, Calendar, CheckCircle, XCircle, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, isWeekend } from 'date-fns';
 import { cn } from '@/lib/utils/helpers';
@@ -88,7 +89,7 @@ export function ComplianceCalendarView({ user, className }: ComplianceCalendarVi
 
   const fetchLeaveDates = async () => {
     try {
-      const response = await fetch('/api/leaves', {
+      const response = await apiFetch('/api/leaves', {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`
         }
@@ -116,7 +117,7 @@ export function ComplianceCalendarView({ user, className }: ComplianceCalendarVi
 
       // Add cache-busting timestamp to ensure fresh data
       const timestamp = new Date().getTime();
-      const response = await fetch(`/api/worklogs?startDate=${monthStart.toISOString().split('T')[0]}&endDate=${monthEnd.toISOString().split('T')[0]}&_t=${timestamp}`, {
+      const response = await apiFetch(`/api/worklogs?startDate=${monthStart.toISOString().split('T')[0]}&endDate=${monthEnd.toISOString().split('T')[0]}&_t=${timestamp}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('timewise-auth-token')}`,
           'Cache-Control': 'no-cache, no-store, must-revalidate',
